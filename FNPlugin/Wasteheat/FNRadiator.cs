@@ -8,6 +8,7 @@ using KSP.Localization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using TweakScale;
 using UnityEngine;
 
@@ -244,7 +245,7 @@ namespace FNPlugin.Wasteheat
 
             var intakeatm = part.FindModuleImplementing<AtmosphericIntake>();
             var intakelqd = part.FindModuleImplementing<ModuleResourceIntake>();
-            if(intakeatm == null || intakelqd == null)
+            if(ReferenceEquals(intakeatm, null) || ReferenceEquals(intakelqd, null))
             {
                 Debug.Log("ActiveCoolingSystem - can't find atmospheric intake or intake lqd module");
                 return;
@@ -525,7 +526,7 @@ namespace FNPlugin.Wasteheat
             Physics.Raycast(drillPartRay, out hit, drillDistance, terrainMask); // use the defined ray, pass info about a hit, go the proper distance and choose the proper layermask
 
             // hit anything?
-            if (hit.collider == null) return false;
+            if (ReferenceEquals(hit.collider, null)) return false;
 
             // how much is underground?
             undergroundAmount = drillDistance - hit.distance;
@@ -793,6 +794,9 @@ namespace FNPlugin.Wasteheat
         private ModuleActiveRadiator _moduleActiveRadiator;
         private ResourceBuffers _resourceBuffers;
 
+        private static readonly FieldInfo OriginalMaxEnergyTransferField = typeof(ModuleActiveRadiator)
+            .GetField("originalMaxEnergyTranfer", BindingFlags.NonPublic | BindingFlags.Instance);
+
         protected ModuleDeployablePart.DeployState radiatorState;
 
         private readonly Queue<double> _radTempQueue = new Queue<double>(20);
@@ -1056,12 +1060,12 @@ namespace FNPlugin.Wasteheat
                 return;
             }
 
-            if (_moduleDeployableRadiator != null)
+            if (!ReferenceEquals(_moduleDeployableRadiator, null))
                 _moduleDeployableRadiator.Extend();
 
             ActivateRadiator();
 
-            if (_deployAnimation == null) return;
+            if (ReferenceEquals(_deployAnimation, null)) return;
 
             _deployAnimation[animName].enabled = true;
             _deployAnimation[animName].speed = 0.5f;
@@ -1071,7 +1075,7 @@ namespace FNPlugin.Wasteheat
 
         private void ActivateRadiator()
         {
-            if (_moduleActiveRadiator != null)
+            if (!ReferenceEquals(_moduleActiveRadiator, null))
                 _moduleActiveRadiator.Activate();
 
             radiatorIsEnabled = true;
@@ -1091,7 +1095,7 @@ namespace FNPlugin.Wasteheat
         {
             Debug.Log("[KSPI]: Retract Called ");
 
-            if (_moduleDeployableRadiator != null)
+            if (!ReferenceEquals(_moduleDeployableRadiator, null))
             {
                 _moduleDeployableRadiator.hasPivot = true;
                 _moduleDeployableRadiator.Retract();
@@ -1099,7 +1103,7 @@ namespace FNPlugin.Wasteheat
 
             DeactivateRadiator();
 
-            if (_deployAnimation == null) return;
+            if (ReferenceEquals(_deployAnimation, null)) return;
 
             _deployAnimation[animName].enabled = true;
             _deployAnimation[animName].speed = -0.5f;
@@ -1109,7 +1113,7 @@ namespace FNPlugin.Wasteheat
 
         private void DeactivateRadiator()
         {
-            if (_moduleActiveRadiator != null)
+            if (!ReferenceEquals(_moduleActiveRadiator, null))
                 _moduleActiveRadiator.Shutdown();
 
             radiatorIsEnabled = false;
@@ -1145,12 +1149,12 @@ namespace FNPlugin.Wasteheat
             size = 0;
 
             var mf = part.FindModelComponent<MeshFilter>();
-            if (mf == null)
+            if (ReferenceEquals(mf, null))
             {
                 Debug.Log("MeshRadiatorSize: Cannot find a MeshFilter in GetComponent");
                 return false;
             }
-            if (mf.mesh == null)
+            if (ReferenceEquals(mf.mesh, null))
             {
                 Debug.Log("MeshRadiatorSize: Cannot find a Mesh");
                 return false;
@@ -1245,7 +1249,7 @@ namespace FNPlugin.Wasteheat
             Events[nameof(RetractRadiator)].guiName = Localizer.Format("#LOC_KSPIE_Radiator_RetractRadiator");//"Retract Radiator"
 
             var myAttachedEngine = part.FindModuleImplementing<ModuleEngines>();
-            if (myAttachedEngine == null)
+            if (ReferenceEquals(myAttachedEngine, null))
             {
                 partMass = part.mass;
                 Fields[nameof(partMass)].guiActiveEditor = true;
@@ -1261,7 +1265,7 @@ namespace FNPlugin.Wasteheat
             }
 
             _deployAnimation = part.FindModelAnimators(animName).FirstOrDefault();
-            if (_deployAnimation != null)
+            if (!ReferenceEquals(_deployAnimation, null))
             {
                 _deployAnimation[animName].layer = 1;
                 _deployAnimation[animName].speed = 0;
@@ -1271,13 +1275,13 @@ namespace FNPlugin.Wasteheat
 
             _moduleActiveRadiator = part.FindModuleImplementing<ModuleActiveRadiator>();
 
-            if (_moduleActiveRadiator != null)
+            if (!ReferenceEquals(_moduleActiveRadiator, null))
             {
                 _moduleActiveRadiator.Events[nameof(_moduleActiveRadiator.Activate)].guiActive = false;
                 _moduleActiveRadiator.Events[nameof(_moduleActiveRadiator.Shutdown)].guiActive = false;
             }
             _moduleDeployableRadiator = part.FindModuleImplementing<ModuleDeployableRadiator>();
-            if (_moduleDeployableRadiator != null)
+            if (!ReferenceEquals(_moduleDeployableRadiator, null))
                 radiatorState = _moduleDeployableRadiator.deployState;
 
             var radiatorField = Fields[nameof(radiatorIsEnabled)];
@@ -1293,11 +1297,9 @@ namespace FNPlugin.Wasteheat
             pivotField.guiActive = showControls;
             pivotField.guiActiveEditor = showControls;
 
-            if (_moduleActiveRadiator != null)
+            if (!ReferenceEquals(_moduleActiveRadiator, null))
             {
-                _maxEnergyTransfer = radiatorArea * PhysicsGlobals.StefanBoltzmanConstant * Math.Pow(MaxRadiatorTemperature, 4) * 0.001;
-
-                _moduleActiveRadiator.maxEnergyTransfer = _maxEnergyTransfer;
+                UpdateActiveRadiatorEnergyTransfer();
                 _moduleActiveRadiator.overcoolFactor = 0.20 + ((int)CurrentGenerationType * 0.025);
 
                 if (radiatorIsEnabled)
@@ -1407,7 +1409,7 @@ namespace FNPlugin.Wasteheat
 
             baseRadiatorArea = BaseRadiatorArea;
 
-            var isDeployStateUndefined = _moduleDeployableRadiator == null
+            var isDeployStateUndefined = ReferenceEquals(_moduleDeployableRadiator, null)
                                          || _moduleDeployableRadiator.deployState == ModuleDeployablePart.DeployState.EXTENDING
                                          || _moduleDeployableRadiator.deployState == ModuleDeployablePart.DeployState.RETRACTING;
 
@@ -1421,7 +1423,7 @@ namespace FNPlugin.Wasteheat
         {
             _radiatorDeployDelay++;
 
-            if (_moduleDeployableRadiator != null && (_moduleDeployableRadiator.deployState == ModuleDeployablePart.DeployState.RETRACTED ||
+            if (!ReferenceEquals(_moduleDeployableRadiator, null) && (_moduleDeployableRadiator.deployState == ModuleDeployablePart.DeployState.RETRACTED ||
                                                        _moduleDeployableRadiator.deployState == ModuleDeployablePart.DeployState.EXTENDED))
             {
                 if (radiatorState != _moduleDeployableRadiator.deployState)
@@ -1446,7 +1448,7 @@ namespace FNPlugin.Wasteheat
             _thermalPowerConvStrField.guiActive = _convectedThermalPower > 0;
 
             // synchronize states
-            if (_moduleDeployableRadiator != null && pivotEnabled && showControls)
+            if (!ReferenceEquals(_moduleDeployableRadiator, null) && pivotEnabled && showControls)
             {
                 if (_moduleDeployableRadiator.deployState == ModuleDeployablePart.DeployState.EXTENDED)
                     ActivateRadiator();
@@ -1525,7 +1527,7 @@ namespace FNPlugin.Wasteheat
         {
             // how much did we rotate
             var rb = part.GetComponent<Rigidbody>();
-            if (rb == null)
+            if (ReferenceEquals(rb, null))
             {
                 // should not happen.
                 return 0;
@@ -1690,7 +1692,7 @@ namespace FNPlugin.Wasteheat
 
         protected virtual bool CanConvect()
         {
-            return vessel.mainBody != null && vessel.mainBody.atmosphere && vessel.altitude < vessel.mainBody.atmosphereDepth;
+            return !ReferenceEquals(vessel.mainBody, null) && vessel.mainBody.atmosphere && vessel.altitude < vessel.mainBody.atmosphereDepth;
         }
 
         protected virtual double AtmDensity()
@@ -1923,6 +1925,22 @@ namespace FNPlugin.Wasteheat
             var storedAbsoluteFactor = (double)(decimal)factor.absolute.linear;
 
             scaleMultiplier = Math.Pow(storedAbsoluteFactor, scaleMultiplierExponent);
+
+            UpdateActiveRadiatorEnergyTransfer();
+        }
+
+        private void UpdateActiveRadiatorEnergyTransfer()
+        {
+            if (ReferenceEquals(_moduleActiveRadiator, null))
+                return;
+
+            // same area as used for the radiator's own heat dissipation (scale, upgrades, attached parts, multipliers)
+            _maxEnergyTransfer = EffectiveRadiatorArea * PhysicsGlobals.StefanBoltzmanConstant * Math.Pow(MaxRadiatorTemperature, 4) * 0.001;
+
+            _moduleActiveRadiator.maxEnergyTransfer = _maxEnergyTransfer;
+            // ModuleActiveRadiator resets maxEnergyTransfer from this private copy every FixedUpdate,
+            // so it has to be updated too, otherwise changes made after its Start() are lost
+            OriginalMaxEnergyTransferField?.SetValue(_moduleActiveRadiator, _maxEnergyTransfer);
         }
     }
 }
